@@ -1518,7 +1518,7 @@
       let lastSentInput = '';
       let inMenu = true;
       let isHost = true;
-      const VERSION = 8; // sube cuando cambia lo que se mandan los jugadores
+      const VERSION = 9; // sube cuando cambia lo que se mandan los jugadores
       const NET_HELP = 'Crea una sala y manda el enlace, o escribe el código que te pasaron.';
       const HOLD = 45;           // segundos que se le guarda el sitio a quien se le corta
       const BACK_LIMIT = 300000; // cuánto se intenta volver a la sala antes de rendirse
@@ -1542,7 +1542,7 @@
       }
       // Avance: nombre, personaje, por dónde van y hasta dónde llegaron en cada mapa
       const SAVE_KEY = 'todos-partida';
-      const saved = Object.assign({ far: {}, done: {}, rec: {} }, SIM ? {} : readStore('localStorage', SAVE_KEY));
+      const saved = Object.assign({ far: {}, done: {}, rec3: {} }, SIM ? {} : readStore('localStorage', SAVE_KEY));
       let savedText = JSON.stringify(saved);
       function remember() {
         if (SIM) return;
@@ -1560,7 +1560,7 @@
         const other = readStore('localStorage', SAVE_KEY);
         for (const m in other.far) saved.far[m] = Math.max(saved.far[m] || 0, other.far[m]);
         Object.assign(saved.done, other.done);
-        for (const q in other.rec) saved.rec[q] = Math.min(saved.rec[q] || Infinity, other.rec[q]);
+        for (const q in other.rec3) saved.rec3[q] = Math.min(saved.rec3[q] || Infinity, other.rec3[q]);
         savedText = JSON.stringify(saved);
         writeStore('localStorage', SAVE_KEY, saved);
       }
@@ -1759,6 +1759,35 @@
         }
       ];
 
+      // Los de escalada también siguen: más repisas, con pinchos, sierras y plataformas móviles
+      CLIMB_LEVELS.forEach((L, n) => {
+        let [px, y, w] = L.p[L.p.length - 1];
+        let fin = px + w;
+        const meta = L.goalX * 3;
+        const subidas = [-60, -50, 40, 60, -40, -60, 50, 40];
+        for (let i = 0; fin < meta; i++) {
+          const duro = n + (fin - L.goalX) / (meta - L.goalX) * 2;
+          y = Math.max(260, Math.min(L.worldH - 260, y + subidas[(i + n * 3) % subidas.length]));
+          let hueco = 55 + Math.round(duro * 4);
+          if (i % 4 === 2) { // plataforma móvil en medio de un hueco grande
+            if (i % 8 === 2) L.m.push([fin + 60, y + 20, 90, 20, 45, 0, 0.018 + duro * 0.002]);
+            else L.m.push([fin + 55, y + 10, 90, 20, 0, 40, 0.02 + duro * 0.002]);
+            hueco = i % 8 === 2 ? 210 : 200;
+          }
+          px = fin + hueco;
+          w = 230 - Math.round(duro * 10);
+          L.p.push([px, y, w, 24]);
+          if (i % 3 === 1 && duro > 0.8) L.k.push([px + w / 2 - 14, y]);
+          if (i % 5 === 3 && duro > 1.5) L.s.push([px + w / 2, y - 120, 0, 40, 0.03 + duro * 0.003, 16]);
+          fin = px + w;
+        }
+        px = fin + 60;
+        L.p.push([px, y, 300, 280]);
+        L.goalX = px + 170;
+        L.goalY = y;
+        L.worldW = px + 300;
+      });
+
       let T = 0;
       // ---- MAPAS: 8 mapas de 10 niveles, más los 4 de escalada ----
       // Cada nivel es una lista de retos puestos uno detrás de otro (están en makeLevel).
@@ -1874,6 +1903,20 @@
         'liana turbo goteras trampolines dobleRuta trampa atajo montana torre semaforo zigzag cueva',
         'cueva atajo rayos turbo fantasma dobleRuta patrulla trampolines semaforo esquiva resorte escalera'
       ].map(q => q.split(' '));
+
+      // Tramos que se añaden al final de cada nivel, de más fácil a más difícil
+      const EXTRA_EQUIPO = [
+        ['relevo', 'resorte', 'estrellas', 'hueco', 'puente', 'pinchos', 'globos', 'patrulla', 'islas'],
+        ['doble', 'cajaMuro', 'cinta', 'goteras', 'ventilador', 'balsa', 'semaforo', 'zigzag', 'lluvia', 'islas', 'saltarines'],
+        ['trampa', 'sierra', 'fragil', 'rayos', 'cueva', 'montana', 'catapulta', 'contrarreloj', 'aserradero', 'saltarines', 'derrumbe'],
+        ['huida', 'separados', 'memoria', 'equilibrio', 'foso', 'pila', 'murallon', 'puenteVivo', 'aserradero', 'derrumbe', 'lluvia']
+      ];
+      const EXTRA_CARRERA = [
+        ['resorte', 'hueco', 'puente', 'pinchos', 'turbo', 'patrulla', 'trampolines', 'islas'],
+        ['cinta', 'goteras', 'ventilador', 'balsa', 'zigzag', 'escalera', 'lluvia', 'islas', 'saltarines'],
+        ['trampa', 'sierra', 'fragil', 'rayos', 'cueva', 'montana', 'aserradero', 'saltarines', 'derrumbe', 'dobleRuta'],
+        ['aserradero', 'derrumbe', 'lluvia', 'torre', 'atajo', 'globitos', 'semaforo', 'sierra', 'rayos']
+      ];
 
       const EMPTY = ['crumble', 'shift', 'traps', 'vines', 'springs', 'fans', 'belts', 'drops', 'beams', 'stars', 'lifts', 'crates', 'portals', 'lights', 'chases', 'bounces', 'pads', 'calls', 'flips', 'floods', 'loose'];
 
@@ -2126,6 +2169,16 @@
           L.glide = [];
           const up = sentido === 'sube';
           if (!up) { bl(40, 0, 550); } // azotea de salida
+          // El triple de salas: las nuevas van de fáciles a duras
+          const tandas = up
+            ? [['repisas', 'globos', 'moviles'], ['fantasmas', 'lianas', 'muroAlto', 'moviles'], ['cajon', 'balancin', 'trampilla', 'elevador', 'viento'], ['torreta', 'clave', 'lava', 'fantasmas', 'trampilla']]
+            : [['doble', 'caida'], ['quiebra', 'peso', 'caida'], ['colgado', 'rayos', 'quiebra'], ['pozos', 'monstruo', 'rayos', 'colgado']];
+          const extra = rooms.length * 2;
+          for (let e = 0; e < extra; e++) {
+            const t = tandas[Math.min(3, Math.floor((n * 0.8 + e / extra * 2.9) / 2.6))];
+            const libres = t.filter(q => q !== rooms[rooms.length - 1] && !((q === 'lava' || q === 'monstruo') && rooms.includes(q)));
+            rooms.push(libres[(m + n + e * 3) % libres.length]);
+          }
           for (const sala of rooms) {
             const top = F;
             if (up) {
@@ -2534,6 +2587,32 @@
           zigzag() { sobreHueco([262, 200, 262, 200, 262]); },
           flotante() { sobreHueco([262, 232, 262]); },
 
+          // --- Aventura: tramos nuevos ---
+          islas() { // tres balsas cruzando un lago ancho
+            x += 10;
+            [70, 256, 442].forEach((u, j) => M.push([x + u, 294, 124, 16, 52, 0, 0.015, j % 2 * Math.PI]));
+            suelo(636);
+          },
+          lluvia() { // correr entre goteras y púas
+            K.push([x + 150, FLOOR], [x + 340, FLOOR]);
+            [65, 245, 440].forEach((u, j) => drops.push([x + u, 165, j * 55]));
+            x += 500;
+          },
+          aserradero() { // tres sierras a destiempo
+            const v = 0.015 + n * 0.001;
+            [80, 260, 440].forEach((u, j) => S.push([x + u, 205, 0, j % 2 ? -58 : 58, v, 13]));
+            x += 510;
+          },
+          saltarines() { // globos sobre el barranco
+            x += 20;
+            bounces.push([x + 75, 266], [x + 180, 244], [x + 285, 266]);
+            suelo(350);
+          },
+          derrumbe() { // puente que se cae mientras gotea
+            drops.push([x + g + ancho, 165, 0], [x + 2 * g + 2 * ancho + 20, 165, 85]);
+            sobreHueco([296, 270, 270, 296], 'puente');
+          },
+
           // --- Solo en la carrera ---
           turbo() { pads.push([x + 20, 90]); x += 230; suelo(120); pads.push([x + 60, 90]); x += 200; },
           dobleRuta() { // por arriba es más rápido, pero hay que saber subir
@@ -2581,14 +2660,31 @@
           nombre = ROUTES[m][n][0];
           lista = ROUTES[m][n][1].split(' ');
         }
-        for (const pieza of lista) {
+        const poner = pieza => {
           const desde = x;
           RETOS[pieza]();
           parts.push([pieza, desde, x]);
           const libre = azar(130, 180);
           spots.push(Math.round(x + libre / 2));
           x += libre;
+        };
+        const final = lista[lista.length - 1] === 'jefe' ? lista.pop() : null; // el jefe sigue siendo el final
+        lista.forEach(poner);
+        // Camino extra: el triple de largo, cada vez más difícil
+        const corte = x;
+        const meta = 330 + (x - 330) * 3;
+        const bolsas = [];
+        let ultima = '';
+        while (x < meta) {
+          const dureza = n * 0.8 + (x - corte) / (meta - corte) * 2.9;
+          const nivel = Math.min(3, Math.floor(dureza / 2.6));
+          if (!bolsas[nivel] || !bolsas[nivel].length) bolsas[nivel] = bolsa((carrera ? EXTRA_CARRERA : EXTRA_EQUIPO)[nivel]);
+          const pieza = bolsas[nivel].pop();
+          if (pieza === ultima) continue;
+          ultima = pieza;
+          poner(pieza);
         }
+        if (final) poner(final);
         const goalX = x + 150;
         P.push([inicio, goalX + 900]);
         return {
@@ -2675,8 +2771,8 @@
         if (!res) return;
         const [m, l, time] = res;
         const beat = (id, v) => {
-          const old = saved.rec[id];
-          if (!SIM && (!old || v < old)) saved.rec[id] = v;
+          const old = saved.rec3[id];
+          if (!SIM && (!old || v < old)) saved.rec3[id] = v;
           return !old ? '' : v < old ? ' · ¡Nuevo récord!' : ` · Récord: ${clockText(old, true)}`;
         };
         resNote = `Nivel ${l + 1} en ${clockText(time, true)}${beat(m * 100 + l, time)}`;
@@ -3429,7 +3525,7 @@
       function syncMapPicker() {
         const guest = netMode && !isHost;
         lvValue.textContent = `Nivel ${lv + 1} de ${LEVELS.length}`;
-        const best = race ? 0 : saved.rec[map * 100 + lv];
+        const best = race ? 0 : saved.rec3[map * 100 + lv];
         lvNote.textContent = race ? '' : (LEVELS[lv].name || '') + (best ? ` · Récord: ${clockText(best, true)}` : '');
         lvMinus.disabled = guest || lv <= 0;
         lvPlus.disabled = guest || lv >= LEVELS.length - 1;
@@ -8974,14 +9070,14 @@
       // Cada mapa tiene la suya: acordes, un dibujo de melodía de dos compases y un ritmo.
       // Los números de la melodía son peldaños de la escala contados desde el acorde; '.' es silencio.
       const SONGS = [
-        { bpm: 108, root: 60, chords: [0, 3, 4, 0, 5, 3, 4, 4], a: '0.2.4.2.0.1.2...', b: '4.432...4.3.2.1.', wave: 'triangle', drums: 1 },
-        { bpm: 92, root: 57, chords: [0, 5, 3, 4, 0, 5, 1, 4], a: '4...2...0.1.2...', b: '7...4...2.4.2...', wave: 'sine', drums: 0 },
-        { bpm: 114, root: 55, chords: [0, 0, 3, 4, 0, 5, 3, 4], a: '0..2..4..2..4.2.', b: '4..4..2..0..2...', wave: 'triangle', drums: 2 },
-        { bpm: 122, root: 50, minor: 1, chords: [0, 0, 5, 4, 0, 0, 3, 4], a: '0.0.2.0.4.2.0...', b: '4.4.2.4.7.4.2...', wave: 'square', drums: 2 },
-        { bpm: 90, root: 69, chords: [0, 4, 5, 3, 0, 4, 3, 4], a: '0..4..2.7...4...', b: '7..4..2.4...2...', wave: 'sine', drums: 0 },
-        { bpm: 86, root: 52, minor: 1, chords: [0, 5, 2, 6, 0, 5, 3, 6], a: '0.2.4.7.4.2.4...', b: '7...4...2...4...', wave: 'sine', drums: 1 },
-        { bpm: 118, root: 48, minor: 1, chords: [0, 0, 3, 0, 5, 5, 6, 0], a: '0.02..4.2..0..2.', b: '4.42..0.2..4....', wave: 'triangle', drums: 3 },
-        { bpm: 80, root: 59, minor: 1, chords: [0, 3, 0, 4, 5, 3, 4, 4], a: '0...4...2.1.0...', b: '4...7...4.2.1...', wave: 'sine', drums: 0 }
+        { bpm: 128, root: 60, chords: [0, 3, 4, 0], a: '0.2.4.44..2.4.7.', b: '5.5.4.2.4..2.0..', c: '7.6.5.44..2.1.0.', wave: 'square', drums: 2 },
+        { bpm: 122, root: 57, chords: [0, 5, 3, 4], a: '4..4.2.4..7.4...', b: '5..5.4.2..4.2...', c: '0.2.4.5.77..4...', wave: 'triangle', drums: 2 },
+        { bpm: 132, root: 55, chords: [0, 3, 0, 4], a: '0.0.4.2.44.2.0..', b: '2.2.5.4.22.4.5..', c: '4.5.4.2.0.22.0..', wave: 'square', drums: 2 },
+        { bpm: 136, root: 50, minor: 1, chords: [0, 5, 6, 4], a: '0.02.4..0.02.6..', b: '7.76.4..2.42.0..', c: '4.4.6.7.6.4.2.0.', wave: 'square', drums: 3 },
+        { bpm: 126, root: 69, chords: [0, 4, 5, 3], a: '7..4.7..9..7.4..', b: '5..2.5..7..5.2..', c: '4.5.7.5.44..2...', wave: 'triangle', drums: 2 },
+        { bpm: 124, root: 52, minor: 1, chords: [0, 2, 5, 6], a: '0..7..4.2.4.7...', b: '7..9..7.4.2.4...', c: '2.4.7.9.7.4.2.0.', wave: 'square', drums: 2 },
+        { bpm: 134, root: 48, minor: 1, chords: [0, 0, 3, 6], a: '00.2.4.22.0..4..', b: '44.5.7.44.2..0..', c: '7.5.4.2.4.2.0...', wave: 'triangle', drums: 3 },
+        { bpm: 118, root: 59, minor: 1, chords: [0, 3, 6, 4], a: '4.4.7..4..2.4...', b: '2.2.4..2..0.2...', c: '7.6.4.2.4..2.0..', wave: 'triangle', drums: 2 }
       ];
       const BOSS_SONG = { bpm: 146, root: 52, minor: 1, chords: [0, 0, 5, 6, 0, 0, 3, 4], a: '0.0.2.0.0.4.2.0.', b: '4.4.5.4.2.0.2.4.', wave: 'square', drums: 3 };
       const DRUMS = [ // bombo, caja y platillo, en dieciséis partes
@@ -9004,19 +9100,20 @@
         const bar = Math.floor(i / 16);
         const chord = song.chords[bar % song.chords.length];
         const len = 60 / song.bpm / 4;
-        const line = bar % 4 === 1 || bar % 8 === 6 ? song.b : song.a;
+        // Estribillo que se repite (A A B C): así se pega
+        const line = [song.a, song.a, song.b, song.c || song.a][bar % 4];
         // Descansa la melodía de vez en cuando, para que no canse
-        if (line[s] !== '.' && bar % 16 < 12) {
+        if (line[s] !== '.') {
           const f = pitch(song, chord + +line[s], octave(song, 60));
-          tone(f, f, len * 2.6, song.wave === 'square' ? 0.03 : 0.075, at, song.wave);
+          tone(f, f, len * 1.7, song.wave === 'square' ? 0.035 : 0.08, at, song.wave);
         }
         if (s % 8 === 0) for (const q of [0, 2, 4]) { // el acorde, muy suave
           const f = pitch(song, chord + q, octave(song, 52));
           tone(f, f, len * 7, 0.022, at, 'triangle');
         }
-        if (hurry ? s % 2 === 0 : s === 0 || s === 6 || s === 8 || (song.drums > 1 && s === 14)) {
-          const f = pitch(song, chord + (s === 14 ? 4 : 0), octave(song, 40));
-          tone(f, f, len * 1.8, 0.1, at, 'triangle');
+        if (s % 2 === 0) { // bajo que salta: nota grave y quinta
+          const f = pitch(song, chord + (s % 4 ? 4 : 0), octave(song, 40));
+          tone(f, f, len * 1.3, s % 4 ? 0.07 : 0.1, at, 'triangle');
         }
         const [kick, snare, hat] = DRUMS[hurry ? 3 : song.drums];
         if (kick[s] === 'x') tone(120, 45, 0.1, 0.13, at, 'sine');
