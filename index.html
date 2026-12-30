@@ -1275,6 +1275,14 @@
     body.touch #shouts { position: fixed; z-index: 26; right: calc(104px + env(safe-area-inset-right, 0px)); bottom: calc(30px + env(safe-area-inset-bottom, 0px)); }
     @media (orientation: landscape) and (max-height: 520px) { body.touch #shouts { right: calc(28px + env(safe-area-inset-right, 0px)); bottom: calc(104px + env(safe-area-inset-bottom, 0px)); } }
     #chat input { width: 100%; min-height: 38px; padding: 6px 10px; font-size: 16px; background: var(--card); }
+    /* Online destacado; "en este dispositivo" discreto */
+    .play-box.online { order: -1; background: #fff6d8; border: 3px solid #ffc83d; }
+    .play-box.online h3 { font-size: 1.15rem; }
+    #local-box { flex: 0 1 auto; width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 12px; background: transparent; border: 1px solid rgba(28, 42, 74, .18); }
+    #local-box h3 { margin: 0; font-size: .82rem; font-weight: 400; opacity: .7; }
+    #local-box .stepper { gap: 6px; }
+    #local-box button.action-btn { width: 36px; min-height: 36px; font-size: 1.1rem; border-width: 2px; box-shadow: none; }
+    #local-box output { font-size: .9rem; min-width: 6em; }
   </style>
 </head>
 <body>
@@ -1518,7 +1526,7 @@
       let lastSentInput = '';
       let inMenu = true;
       let isHost = true;
-      const VERSION = 9; // sube cuando cambia lo que se mandan los jugadores
+      const VERSION = 11; // sube cuando cambia lo que se mandan los jugadores
       const NET_HELP = 'Crea una sala y manda el enlace, o escribe el código que te pasaron.';
       const HOLD = 45;           // segundos que se le guarda el sitio a quien se le corta
       const BACK_LIMIT = 300000; // cuánto se intenta volver a la sala antes de rendirse
@@ -1542,7 +1550,7 @@
       }
       // Avance: nombre, personaje, por dónde van y hasta dónde llegaron en cada mapa
       const SAVE_KEY = 'todos-partida';
-      const saved = Object.assign({ far: {}, done: {}, rec3: {} }, SIM ? {} : readStore('localStorage', SAVE_KEY));
+      const saved = Object.assign({ far: {}, done: {}, rec4: {} }, SIM ? {} : readStore('localStorage', SAVE_KEY));
       let savedText = JSON.stringify(saved);
       function remember() {
         if (SIM) return;
@@ -1560,7 +1568,7 @@
         const other = readStore('localStorage', SAVE_KEY);
         for (const m in other.far) saved.far[m] = Math.max(saved.far[m] || 0, other.far[m]);
         Object.assign(saved.done, other.done);
-        for (const q in other.rec3) saved.rec3[q] = Math.min(saved.rec3[q] || Infinity, other.rec3[q]);
+        for (const q in other.rec4) saved.rec4[q] = Math.min(saved.rec4[q] || Infinity, other.rec4[q]);
         savedText = JSON.stringify(saved);
         writeStore('localStorage', SAVE_KEY, saved);
       }
@@ -1918,6 +1926,19 @@
         ['aserradero', 'derrumbe', 'lluvia', 'torre', 'atajo', 'globitos', 'semaforo', 'sierra', 'rayos']
       ];
 
+      // Piezas por dureza (0 = suave … 3 = difícil)
+      const DUREZA = [
+        'relevo resorte estrellas hueco puente pinchos globos patrulla islas turbo trampolines flotante montana semaforo',
+        'doble cajaMuro cinta goteras ventilador balsa zigzag lluvia saltarines escalera liana globitos portal llave relevoAlto cajaBoton',
+        'trampa sierra fragil rayos cueva catapulta contrarreloj aserradero montacargas dobleRuta atajo esquiva fantasma pendulos cintaGoteras cintaPuas puenteSierra',
+        'derrumbe huida separados memoria equilibrio foso pila murallon puenteVivo torre rescate teSubo pasilloRayos balsaGoteras fantasmaLluvia'
+      ];
+      // En carrera nada que se derrumbe (el de atrás quedaría atrapado) ni que pida esperar a otro
+      const NO_CARRERA = ('puente fragil derrumbe trampa relevo relevoAlto doble estrellas llave cajaMuro cajaBoton portal globos ' +
+        'contrarreloj huida separados memoria equilibrio foso pila murallon puenteVivo rescate teSubo catapulta').split(' ');
+      const SOLO_CARRERA = ['turbo', 'trampolines', 'dobleRuta', 'atajo', 'globitos'];
+      const USO = {};
+
       const EMPTY = ['crumble', 'shift', 'traps', 'vines', 'springs', 'fans', 'belts', 'drops', 'beams', 'stars', 'lifts', 'crates', 'portals', 'lights', 'chases', 'bounces', 'pads', 'calls', 'flips', 'floods', 'loose'];
 
       // ---- MAPAS EN VERTICAL ----
@@ -2169,16 +2190,15 @@
           L.glide = [];
           const up = sentido === 'sube';
           if (!up) { bl(40, 0, 550); } // azotea de salida
-          // El triple de salas: las nuevas van de fáciles a duras
-          const tandas = up
-            ? [['repisas', 'globos', 'moviles'], ['fantasmas', 'lianas', 'muroAlto', 'moviles'], ['cajon', 'balancin', 'trampilla', 'elevador', 'viento'], ['torreta', 'clave', 'lava', 'fantasmas', 'trampilla']]
-            : [['doble', 'caida'], ['quiebra', 'peso', 'caida'], ['colgado', 'rayos', 'quiebra'], ['pozos', 'monstruo', 'rayos', 'colgado']];
-          const extra = rooms.length * 2;
-          for (let e = 0; e < extra; e++) {
-            const t = tandas[Math.min(3, Math.floor((n * 0.8 + e / extra * 2.9) / 2.6))];
-            const libres = t.filter(q => q !== rooms[rooms.length - 1] && !((q === 'lava' || q === 'monstruo') && rooms.includes(q)));
-            rooms.push(libres[(m + n + e * 3) % libres.length]);
-          }
+          // Salas sin repetir: las propias del nivel y las que falten, ordenadas de suave a dura
+          const escala = (up ? 'repisas globos moviles muroAlto lianas fantasmas cajon balancin elevador trampilla viento torreta clave lava'
+            : 'caida doble quiebra peso colgado rayos pozos monstruo').split(' ');
+          const cuantas = Math.min(escala.length, up ? 8 + Math.floor(n * 0.6) : 6 + Math.floor(n / 3));
+          const elegidas = new Set(rooms);
+          const desde = Math.min(Math.floor(n * 0.6), escala.length - cuantas);
+          for (let i = 0; i < escala.length && elegidas.size < cuantas; i++) elegidas.add(escala[(desde + i) % escala.length]);
+          rooms.length = 0;
+          rooms.push(...escala.filter(q => elegidas.has(q)));
           for (const sala of rooms) {
             const top = F;
             if (up) {
@@ -2613,6 +2633,19 @@
             sobreHueco([296, 270, 270, 296], 'puente');
           },
 
+          // --- Trampas combinadas ---
+          pendulos() { // dos sierras que cruzan en diagonal, en sentidos opuestos
+            const v = 0.016 + n * 0.001;
+            S.push([x + 110, 232, 80, 42, v, 13], [x + 350, 232, -80, 42, v, 13]);
+            x += 470;
+          },
+          cintaGoteras() { belts.push([x + 30, 300, -1]); drops.push([x + 120, 165, 0], [x + 260, 165, 80]); x += 380; },
+          cintaPuas() { belts.push([x + 30, 240, 1]); K.push([x + 340, FLOOR]); x += 470; }, // la cinta empuja hacia las púas
+          pasilloRayos() { beams.push([x + 70, 170, 62, 0], [x + 350, 170, 62, 90]); K.push([x + 210, FLOOR]); x += 440; },
+          puenteSierra() { S.push([x + g + ancho * 1.5 + g, 200, 0, 55, 0.018, 13]); sobreHueco([290, 280, 290]); },
+          balsaGoteras() { drops.push([x + 140, 165, 0], [x + 326, 165, 85]); RETOS.balsa(); },
+          fantasmaLluvia() { drops.push([x + g + ancho, 165, 40], [x + 2 * g + 2 * ancho, 165, 120]); sobreHueco([272, 250, 272], 'fantasma'); },
+
           // --- Solo en la carrera ---
           turbo() { pads.push([x + 20, 90]); x += 230; suelo(120); pads.push([x + 60, 90]); x += 200; },
           dobleRuta() { // por arriba es más rápido, pero hay que saber subir
@@ -2647,19 +2680,23 @@
           }
         };
 
-        let nombre;
-        let lista;
-        if (carrera) {
-          // Cada pista empieza distinto y no repite pieza hasta gastar las de su mapa
-          const T0 = TRACKS[m];
-          const primera = T0[n % T0.length];
-          const resto = bolsa(T0.filter(q => q !== primera));
-          lista = [primera, ...resto].slice(0, 8 + Math.floor(n / 3));
-          nombre = `Carrera ${n + 1}`;
-        } else {
-          nombre = ROUTES[m][n][0];
-          lista = ROUTES[m][n][1].split(' ');
-        }
+        // Cada nivel: ninguna pieza repetida, de lo más suave a lo más duro,
+        // y primero las que menos se han usado en los niveles anteriores del mapa
+        const nombre = carrera ? `Carrera ${n + 1}` : ROUTES[m][n][0];
+        const banco = DUREZA.flatMap((piezas, d) => piezas.split(' ').map(q => [q, d]))
+          .filter(([q]) => (carrera ? !NO_CARRERA.includes(q) : !SOLO_CARRERA.includes(q)));
+        const propias = carrera ? [TRACKS[m][n % TRACKS[m].length]] : ROUTES[m][n][1].split(' ');
+        const lista = [...new Set(propias)].filter(q => q !== 'jefe' && !(carrera && NO_CARRERA.includes(q)));
+        const cuantas = carrera ? 11 + Math.floor(n * 0.7) : 12 + Math.floor(n * 0.9);
+        const tope = Math.min(3, Math.floor((n + 2) / 3)); // dureza máxima de este nivel
+        const uso = USO[`${m}${!!carrera}`] || (USO[`${m}${!!carrera}`] = {});
+        const orden = bolsa(banco).sort((a, b) => (a[1] > tope) - (b[1] > tope) || (uso[a[0]] || 0) - (uso[b[0]] || 0)
+          || Math.abs(a[1] - tope + 0.5) - Math.abs(b[1] - tope + 0.5));
+        for (const [q] of orden) if (lista.length < cuantas && !lista.includes(q)) lista.push(q);
+        const dura = q => (banco.find(z => z[0] === q) || [q, 3])[1];
+        lista.sort((a, b) => dura(a) - dura(b));
+        lista.forEach(q => { uso[q] = (uso[q] || 0) + 1; });
+        if (propias.includes('jefe')) lista.push('jefe'); // el jefe sigue siendo el final
         const poner = pieza => {
           const desde = x;
           RETOS[pieza]();
@@ -2668,23 +2705,7 @@
           spots.push(Math.round(x + libre / 2));
           x += libre;
         };
-        const final = lista[lista.length - 1] === 'jefe' ? lista.pop() : null; // el jefe sigue siendo el final
         lista.forEach(poner);
-        // Camino extra: el triple de largo, cada vez más difícil
-        const corte = x;
-        const meta = 330 + (x - 330) * 3;
-        const bolsas = [];
-        let ultima = '';
-        while (x < meta) {
-          const dureza = n * 0.8 + (x - corte) / (meta - corte) * 2.9;
-          const nivel = Math.min(3, Math.floor(dureza / 2.6));
-          if (!bolsas[nivel] || !bolsas[nivel].length) bolsas[nivel] = bolsa((carrera ? EXTRA_CARRERA : EXTRA_EQUIPO)[nivel]);
-          const pieza = bolsas[nivel].pop();
-          if (pieza === ultima) continue;
-          ultima = pieza;
-          poner(pieza);
-        }
-        if (final) poner(final);
         const goalX = x + 150;
         P.push([inicio, goalX + 900]);
         return {
@@ -2771,8 +2792,8 @@
         if (!res) return;
         const [m, l, time] = res;
         const beat = (id, v) => {
-          const old = saved.rec3[id];
-          if (!SIM && (!old || v < old)) saved.rec3[id] = v;
+          const old = saved.rec4[id];
+          if (!SIM && (!old || v < old)) saved.rec4[id] = v;
           return !old ? '' : v < old ? ' · ¡Nuevo récord!' : ` · Récord: ${clockText(old, true)}`;
         };
         resNote = `Nivel ${l + 1} en ${clockText(time, true)}${beat(m * 100 + l, time)}`;
@@ -2913,7 +2934,7 @@
       const dropY = q => { // null: ya cayó
         const t = mod(T + q[2], q[1]);
         const y = t < 50 ? DROP_Y : DROP_Y + 0.16 * (t - 50) ** 2;
-        return y > FLOOR - 12 ? null : y;
+        return t > 130 ? null : Math.min(y, FLOOR - 6);
       };
       const beamT = q => mod(T + q[3], q[1]);
       const LIGHT = [250, 150, 180]; // ciclo; verde hasta aquí; ámbar hasta aquí
@@ -2936,8 +2957,7 @@
       const hit = a =>
         LEVELS[lv].k.some(([sx, sy]) => a.x + 12 > sx && a.x - 12 < sx + 27 && a.y + 17 > sy - (LEVELS[lv].flat ? 13 : 22) && a.y - 12 < sy + 4) ||
         (LEVELS[lv].flat && (
-          LEVELS[lv].drops.some(q => { const y = dropY(q); return y !== null && Math.hypot(a.x - q[0], a.y - y) < 25; })
-          || LEVELS[lv].beams.some(q => Math.abs(a.x - q[0]) < 14 && beamT(q) < q[2] && (q[4] === undefined || (a.y + 17 > q[4] && a.y - 17 < q[5])))
+          LEVELS[lv].beams.some(q => Math.abs(a.x - q[0]) < 14 && beamT(q) < q[2] && (q[4] === undefined || (a.y + 17 > q[4] && a.y - 17 < q[5])))
           || floodState.some((c, i) => c !== null && (LEVELS[lv].floods[i].dir > 0 ? a.y + 10 > c : a.y - 10 < c))
           || chaseState.some((c, i) => c > 0 && a.x - 8 < c && a.x > LEVELS[lv].chases[i][0] - 200))) ||
         saws().some(([u, v, r]) => Math.hypot(a.x - u, a.y - v) < r + 13);
@@ -3254,7 +3274,7 @@
         if (!gameoverOverlay.classList.contains('hidden')) return;
         toggleMenu(false);
         if (!race) tally();
-        overlayTitle.textContent = race ? `¡Ganó ${nameOf(order[0])}!` : won ? '¡Lo lograron juntos!' : 'Se acabaron las vidas';
+        overlayTitle.textContent = race ? (p.length === 1 ? '¡Llegaste a la meta!' : `¡Ganó ${nameOf(order[0])}!`) : won ? '¡Lo lograron juntos!' : 'Se acabaron las vidas';
         overlayDesc.style.whiteSpace = 'pre-line';
         overlayDesc.textContent = race
           ? order.map((i, pos) => `${pos + 1}.º ${nameOf(i)} · +${CUP[pos]} · total ${cup[i] || 0}`).join('\n')
@@ -3509,7 +3529,7 @@
       function setMode(r) {
         race = r;
         chooseLevel(map, resumeLevel(map));
-        updateLobby();
+        setPlayerCount(n); // al volver a "En equipo" sube a 2
       }
       modeTeam.onclick = () => { setMode(false); modeTeam.blur(); };
       modeRace.onclick = () => { setMode(true); modeRace.blur(); };
@@ -3525,7 +3545,7 @@
       function syncMapPicker() {
         const guest = netMode && !isHost;
         lvValue.textContent = `Nivel ${lv + 1} de ${LEVELS.length}`;
-        const best = race ? 0 : saved.rec3[map * 100 + lv];
+        const best = race ? 0 : saved.rec4[map * 100 + lv];
         lvNote.textContent = race ? '' : (LEVELS[lv].name || '') + (best ? ` · Récord: ${clockText(best, true)}` : '');
         lvMinus.disabled = guest || lv <= 0;
         lvPlus.disabled = guest || lv >= LEVELS.length - 1;
@@ -3591,10 +3611,12 @@
       }
 
       function setPlayerCount(nextCount) {
-        n = Math.max(2, Math.min(MAX_PLAYERS, Number(nextCount) || 2));
+        // Solo se puede jugar en carrera y sin sala: en equipo la cuerda pide dos
+        const min = race && !netMode ? 1 : 2;
+        n = Math.max(min, Math.min(MAX_PLAYERS, Number(nextCount) || 2));
         touchNote.classList.toggle('hidden', !IS_TOUCH || netMode || n < 3);
-        countValue.textContent = `${n} jugadores`;
-        minusBtn.disabled = n <= 2;
+        countValue.textContent = n === 1 ? '1 jugador' : `${n} jugadores`;
+        minusBtn.disabled = n <= min;
         plusBtn.disabled = n >= MAX_PLAYERS;
         syncTouchSlots();
         updateLobby();
@@ -3945,7 +3967,7 @@
       // ---- ESTADO DE LA PARTIDA POR LA RED ----
       // Se manda lo justo: posiciones en cada envío y lo demás solo cuando cambia
       const r2 = v => Math.round(v * 100) / 100;
-      const EXTRA = { f: 0, jump: 0, slow: 0, dir: 1, item: null, turbo: 0, shield: 0, slip: 0, hook: 0, target: 0, pulled: 0, inv: 0 };
+      const EXTRA = { f: 0, jump: 0, slow: 0, dir: 1, item: null, turbo: 0, shield: 0, mono: 0, slip: 0, hook: 0, target: 0, pulled: 0, inv: 0 };
       const keyBits = q => q.l | q.r << 1 | q.u << 2 | q.o << 3;
       const levelKey = () => (race ? 1000 : 0) + map * 100 + lv;
 
@@ -5633,7 +5655,7 @@
             order.push(i);
             if (order.length === 1) {
               closeT = 900;
-              say(p.length > 2 ? '¡Ya hay ganador! Quedan 15 segundos' : '¡Ya hay ganador!');
+              if (p.length > 1) say(p.length > 2 ? '¡Ya hay ganador! Quedan 15 segundos' : '¡Ya hay ganador!');
             }
           }
           if (a.x > L.goalX + 70) {
@@ -5742,8 +5764,11 @@
         p.forEach((a, i) => {
           const jumpPressed = inputs[i].u;
           const d = dirs[i];
+          // Cáscara de los monos: tambalea y frena unos segundos, sin quitar vida
+          if (a.mono > 0) a.mono--;
+          else if (L.flat && !(a.shield > 0) && L.drops.some(q => { const y = dropY(q); return y !== null && Math.hypot(a.x - q[0], a.y - y) < 22; })) a.mono = 150;
           if (!fail) {
-            const targetVx = d * (L.flat ? 3.8 : 3.9) * (a.slow > 0 ? 0.5 : 1) / (1 + a.f * 0.04);
+            const targetVx = d * (L.flat ? 3.8 : 3.9) * (a.slow > 0 ? 0.5 : 1) * (a.mono > 0 ? 0.4 : 1) / (1 + a.f * 0.04);
             // El hielo está en el suelo, pero no alrededor de los botones
             const ice = L.flat && map === 4 && !inArena(L, a) && a.y + 17 > FLOOR - 2 && !L.buttons.some(bt => Math.abs(a.x - bt.x) < 60);
             a.vx += (targetVx - a.vx) * (!a.g ? (L.flat ? 0.06 : 0.07) : ice ? (d ? 0.06 : 0.015) : d ? 0.25 : 0.18);
@@ -6556,6 +6581,7 @@
 
         x.save();
         x.translate(a.x, a.y + 17);
+        if (a.mono > 0) x.rotate(Math.sin(a.mono * 0.3) * 0.3);
         x.scale(1 + sq * 0.2, 1 - sq * 0.2);
         x.lineJoin = x.lineCap = 'round';
 
@@ -7448,32 +7474,15 @@
       }
 
       // Lo que cae del cielo depende del mapa: carámbanos, cocos, meteoros, piedras...
-      function falling(q, idx) {
-        const t = mod(T + q[2], q[1]);
-        const y = dropY(q);
-        const u = q[0] + (t > 22 && t < 50 && !CALM ? Math.sin(T * 1.6) * 2.5 : 0);
-        ovalFill(idx === 6 ? '#1f7a3a' : idx === 4 ? '#e8f7ff' : 'rgba(28,42,74,.55)', [q[0], DROP_Y - 17, 24, 8], [q[0] - 14, DROP_Y - 13, 12, 6], [q[0] + 14, DROP_Y - 13, 12, 6]);
-        if (y === null) return;
-        ovalFill('rgba(12,16,34,.28)', [q[0], FLOOR + 1, 6 + 12 * (y - DROP_Y) / (FLOOR - DROP_Y), 3.5]);
-        x.strokeStyle = INK;
-        x.lineWidth = 3;
-        x.lineJoin = 'round';
-        x.beginPath();
-        if (idx === 4) {
-          poly([[u - 10, y - 14], [u + 10, y - 14], [u, y + 16]]);
-          x.fillStyle = '#b8e8ff';
-          x.fill();
-          x.stroke();
-          x.fillStyle = 'rgba(255,255,255,.8)';
-          x.fillRect(u - 5, y - 11, 3, 12);
-          return;
-        }
-        x.arc(u, y, 13, 0, TAU);
-        x.fillStyle = idx === 6 ? '#7a4d24' : idx === 2 ? '#4d9dff' : idx === 5 ? '#8d8db8' : idx === 3 ? '#5a2d3a' : '#8a7a6a';
-        x.fill();
-        x.stroke();
-        if (idx === 3 || idx === 5) ovalFill(idx === 3 ? '#ff7a45' : '#6a6a95', [u - 4, y - 3, 3.5, 3], [u + 5, y + 4, 2.5, 2]);
-        else ovalFill('rgba(255,255,255,.4)', [u - 4, y - 5, 4, 3, -0.5]);
+      function falling(q) { // un mono en su árbol tirando cáscaras
+        const u = q[0], t = mod(T + q[2], q[1]), y = dropY(q);
+        x.fillStyle = 'rgba(122,77,36,.75)';
+        x.fillRect(u + 14, DROP_Y, 12, FLOOR - DROP_Y);
+        ovalFill('#2f8f46', [u + 20, DROP_Y - 14, 34, 20], [u - 6, DROP_Y - 4, 24, 15], [u + 40, DROP_Y + 2, 20, 14]);
+        animal({ x: u, y: DROP_Y - 12 + (t > 30 && t < 50 && !CALM ? Math.sin(T) * 2 : 0), vx: 0, vy: 0, g: false, f: 0 }, A[7], { plain: true, mood: t < 50 ? '' : 'win' });
+        x.fillStyle = '#7a4d24';
+        x.fillRect(u - 24, DROP_Y + 5, 50, 5); // la rama
+        if (y !== null) bigText('🍌', u, y + 6, 22);
       }
 
       function beam(q) {
@@ -8821,7 +8830,7 @@
         x.rotate(CALM ? 0 : Math.sin(t * 0.09) * 0.025);
         x.translate(-VIEW_W / 2, -my);
         const size = Math.max(40, 25 / cssScale); // que se lea también en el móvil
-        fitText(race ? `¡Ganó ${nameOf(order[0])}!` : num.title, VIEW_W / 2, my, size);
+        fitText(race ? (p.length === 1 ? '¡Llegaste!' : `¡Ganó ${nameOf(order[0])}!`) : num.title, VIEW_W / 2, my, size);
         x.restore();
         x.globalAlpha = smooth((t - 14) / 10);
         fitText(race ? num.race(order.length === 2 ? nameOf(order[1]) : '') : `${lv === LEVELS.length - 1 ? 'Último nivel' : `Nivel ${lv + 1}`} en ${clockText(time, true)}`, VIEW_W / 2, my + size * 0.8, size / 2);
@@ -9156,7 +9165,7 @@
         const now = {
           key: map * 100 + lv,
           race,
-          p: p.map(a => ({ x: a.x, vy: a.vy, g: a.g, f: a.f, combo: a.combo, jump: a.jump, slow: a.slow, done: a.done, inv: a.inv || 0, item: a.item, turbo: a.turbo || 0, shield: a.shield || 0, slip: a.slip || 0, pulled: a.pulled || 0 })),
+          p: p.map(a => ({ x: a.x, vy: a.vy, g: a.g, f: a.f, combo: a.combo, jump: a.jump, slow: a.slow, done: a.done, inv: a.inv || 0, item: a.item, turbo: a.turbo || 0, shield: a.shield || 0, mono: a.mono || 0, slip: a.slip || 0, pulled: a.pulled || 0 })),
           gates: gateState.map(q => q.openAmt),
           btn: btnState.map(q => q > 0.4),
           got: got.slice(),
@@ -9222,7 +9231,7 @@
             if (a.item && !q.item) play('caja', own);
             if ((a.turbo || 0) > q.turbo + 5) play('turbo', own, 300);
             if ((a.shield || 0) > q.shield + 5) play('escudo', own);
-            if ((a.slip || 0) > q.slip + 5) play('resbala', own);
+            if ((a.slip || 0) > q.slip + 5 || (a.mono || 0) > (q.mono || 0) + 5) play('resbala', own);
             if (a.slow > q.slow + 5) play('rayo', own, 500);
             if ((a.pulled || 0) > q.pulled + 5) play('gancho', own);
             if ((a.inv || 0) > q.inv + 5) play('pierde', own * 0.7);
@@ -9963,7 +9972,7 @@
       for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (fingers.delete(e.pointerId)) holdTouch(); });
 
       function syncTouchSlots() {
-        touchRoot.classList.toggle('duo', !netMode || soloInRoom());
+        touchRoot.classList.toggle('duo', netMode ? soloInRoom() : n > 1);
         touchRoot.querySelectorAll('button').forEach(b => {
           b.style.background = A[b.dataset.player === '1' ? sk[1] : mySkin][1];
         });
